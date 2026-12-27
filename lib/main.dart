@@ -9,9 +9,16 @@ class CalculatorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: CalculatorPage(),
+      title: 'Calculator Pro',
+      theme: ThemeData.dark().copyWith(
+        scaffoldBackgroundColor: const Color(0xff100b20),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xffa77bff),
+        ),
+      ),
+      home: const CalculatorPage(),
     );
   }
 }
@@ -24,197 +31,108 @@ class CalculatorPage extends StatefulWidget {
 }
 
 class _CalculatorPageState extends State<CalculatorPage> {
-  String display = '0';
   String expression = '';
-  String operation = '';
-  double? previous;
-  bool fresh = false;
-  bool scientific = false;
-  bool radians = false;
+  String result = '0';
+  bool degree = true;
+  bool scientific = true;
+  bool finished = false;
   final List<String> history = [];
 
-  double? get number => double.tryParse(display);
-
   String format(double n) {
-    if (!n.isFinite) return 'Error';
+    if (!n.isFinite) throw const FormatException();
     if (n == 0) return '0';
-    return double.parse(n.toStringAsPrecision(12))
-        .toString().replaceFirst(RegExp(r'\.0$'), '');
+    return double.parse(n.toStringAsPrecision(12)).toString()
+        .replaceFirst(RegExp(r'\.0$'), '');
   }
 
-  void calculate() {
-    if (previous == null || operation.isEmpty) return;
-    final a = previous!;
-    final b = number ?? 0;
-    double result = 0;
-
-    switch (operation) {
-      case '+':
-        result = a + b;
-        break;
-      case '−':
-        result = a - b;
-        break;
-      case '×':
-        result = a * b;
-        break;
-      case '÷':
-        result = b == 0 ? double.nan : a / b;
-        break;
-    }
-
-    final answer = format(result);
-    expression = '$expression $display'.trim();
-
-    if (answer != 'Error') {
-      history.insert(0, '$expression = $answer');
-      if (history.length > 100) history.removeLast();
-    }
-
-    display = answer;
-    previous = null;
-    operation = '';
-    fresh = true;
+  double calculate(String s) {
+    return MathParser(s, degree).parse();
   }
 
-  void scientificTap(String key) {
-    final n = number;
-    if (n == null) return;
-
-    final angle = radians ? n : n * math.pi / 180;
-    double result = n;
-
-    switch (key) {
-      case 'sin':
-        result = math.sin(angle);
-        break;
-      case 'cos':
-        result = math.cos(angle);
-        break;
-      case 'tan':
-        result = math.tan(angle);
-        break;
-      case '√':
-        result = math.sqrt(n);
-        break;
-      case 'x²':
-        result = n * n;
-        break;
-      case 'π':
-        result = math.pi;
-        break;
-      case 'ln':
-        result = math.log(n);
-        break;
-      case 'log':
-        result = math.log(n) / math.ln10;
-        break;
-      case '1/x':
-        result = 1 / n;
-        break;
+  void preview() {
+    try {
+      result = format(calculate(expression));
+    } catch (_) {
+      result = '...';
     }
-
-    final old = display;
-    display = format(result);
-
-    if (operation.isEmpty) {
-      expression = key == 'π' ? 'π' : '$key($old)';
-      if (display != 'Error') {
-        history.insert(0, '$expression = $display');
-      }
-    }
-    fresh = true;
   }
 
-  void tap(String key) {
+  void keyPress(String key) {
+    HapticFeedback.selectionClick();
     setState(() {
       if (key == 'AC') {
-        display = '0';
         expression = '';
-        previous = null;
-        operation = '';
-        fresh = false;
+        result = '0';
+        finished = false;
       } else if (key == '⌫') {
-        if (display == 'Error' || fresh ||
-            display.length <= 1) {
-          display = '0';
+        if (expression.isNotEmpty) {
+          expression = expression.substring(0, expression.length - 1);
+        }
+        finished = false;
+        if (expression.isEmpty) {
+          result = '0';
         } else {
-          display = display.substring(0, display.length - 1);
-          if (display == '-') display = '0';
+          preview();
         }
-        fresh = false;
-      } else if (key == '±') {
-        if (number != null) display = format(-number!);
-      } else if (key == '%') {
-        if (number != null) display = format(number! / 100);
       } else if (key == '=') {
-        calculate();
-      } else if (['+', '−', '×', '÷'].contains(key)) {
-        if (number == null) return;
-        if (previous != null && !fresh) calculate();
-        if (number == null) return;
-        previous = number;
-        operation = key;
-        expression = '${format(previous!)} $key';
-        fresh = true;
-      } else if (['sin', 'cos', 'tan', '√', 'π',
-          'x²', 'ln', 'log', '1/x'].contains(key)) {
-        scientificTap(key);
+        try {
+          final value = format(calculate(expression));
+          history.insert(0, '$expression = $value');
+          result = value;
+          expression = value;
+          finished = true;
+        } catch (_) {
+          result = 'Error';
+        }
       } else {
-        if (fresh || display == 'Error') {
-          display = '0';
-          if (operation.isEmpty) expression = '';
-          fresh = false;
+        final operators = ['+', '−', '×', '÷', '^'];
+        if (finished && !operators.contains(key)) {
+          expression = '';
         }
-        if (key == '.') {
-          if (!display.contains('.')) display += '.';
-        } else if (display.length < 15) {
-          display = display == '0' ? key : display + key;
+        finished = false;
+        if (['sin', 'cos', 'tan', '√', 'ln', 'log'].contains(key)) {
+          expression += '$key(';
+        } else if (key == 'x²') {
+          expression += '^2';
+        } else if (key == 'π') {
+          expression += 'π';
+        } else {
+          expression += key;
         }
+        preview();
       }
     });
-  }
-
-  void copyResult() {
-    Clipboard.setData(ClipboardData(text: display));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Result copied')),
-    );
   }
 
   void showHistory() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF211A32),
+      backgroundColor: const Color(0xff211638),
       builder: (context) => SafeArea(
         child: Column(
           children: [
-            const ListTile(
-              title: Text('History',
-                style: TextStyle(color: Colors.white,
-                  fontSize: 22)),
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('History', style: TextStyle(fontSize: 24)),
             ),
-            if (history.isEmpty)
-              const Text('No calculations yet',
-                style: TextStyle(color: Colors.white70)),
             Expanded(
-              child: ListView.builder(
-                itemCount: history.length,
-                itemBuilder: (context, i) => ListTile(
-                  title: Text(history[i],
-                    style: const TextStyle(color: Colors.white)),
-                  onTap: () {
-                    setState(() {
-                      display = history[i].split(' = ').last;
-                      expression = '';
-                      previous = null;
-                      operation = '';
-                      fresh = true;
-                    });
-                    Navigator.pop(context);
-                  },
-                ),
-              ),
+              child: history.isEmpty
+                  ? const Center(child: Text('No history yet'))
+                  : ListView.builder(
+                      itemCount: history.length,
+                      itemBuilder: (context, i) => ListTile(
+                        title: Text(history[i]),
+                        onTap: () {
+                          final value = history[i].split(' = ').last;
+                          setState(() {
+                            expression = value;
+                            result = value;
+                            finished = true;
+                          });
+                          Navigator.pop(context);
+                        },
+                      ),
+                    ),
             ),
             TextButton(
               onPressed: () {
@@ -229,31 +147,30 @@ class _CalculatorPageState extends State<CalculatorPage> {
     );
   }
 
-  Widget button(String key) {
-    final operator = ['+', '−', '×', '÷', '='].contains(key);
-    final control = ['AC', '±', '%', '⌫'].contains(key);
-    final color = operator
-        ? const Color(0xFF7545F5)
-        : control
-            ? const Color(0xFF42375F)
-            : const Color(0xFF262331);
-
+  Widget keyButton(String key) {
+    final special = ['AC', '⌫', '÷', '×', '−', '+', '=', '^'].contains(key);
+    final color = key == '='
+        ? const Color(0xff8050ef)
+        : special
+            ? const Color(0xff39245d)
+            : const Color(0xff251c36);
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.all(4),
         child: Material(
           color: color,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(20),
           child: InkWell(
-            borderRadius: BorderRadius.circular(22),
-            onTap: () => tap(key),
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => keyPress(key),
             child: Center(
               child: Text(key,
                 style: TextStyle(
+                  fontSize: key.length > 2 ? 17 : 25,
+                  fontWeight: FontWeight.w600,
                   color: Colors.white,
-                  fontSize: scientific ? 23 : 28,
-                  fontWeight: FontWeight.w500,
-                )),
+                ),
+              ),
             ),
           ),
         ),
@@ -261,18 +178,18 @@ class _CalculatorPageState extends State<CalculatorPage> {
     );
   }
 
+  Widget keyRow(List<String> keys) {
+    return Expanded(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: keys.map(keyButton).toList(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final rows = [
-      ['AC', '⌫', '%', '÷'],
-      ['7', '8', '9', '×'],
-      ['4', '5', '6', '−'],
-      ['1', '2', '3', '+'],
-      ['±', '0', '.', '='],
-    ];
-
     return Scaffold(
-      backgroundColor: const Color(0xFF14111D),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -280,90 +197,186 @@ class _CalculatorPageState extends State<CalculatorPage> {
             children: [
               Row(
                 children: [
-                  IconButton(
-                    onPressed: showHistory,
-                    icon: const Icon(Icons.history,
-                      color: Color(0xFFBDA8FF)),
-                  ),
+                  const Icon(Icons.workspace_premium,
+                    color: Color(0xffffcf66), size: 32),
+                  const SizedBox(width: 8),
                   const Expanded(
-                    child: Text('Calculator',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Color(0xFFBDA8FF),
-                        fontSize: 22,
+                    child: Text('Calculator Pro',
+                      style: TextStyle(fontSize: 22,
                         fontWeight: FontWeight.bold)),
                   ),
                   IconButton(
-                    onPressed: copyResult,
-                    icon: const Icon(Icons.copy,
-                      color: Color(0xFFBDA8FF)),
+                    icon: const Icon(Icons.history),
+                    onPressed: showHistory,
                   ),
                 ],
               ),
-              TextButton(
-                onPressed: () => setState(
-                  () => scientific = !scientific),
-                child: Text(scientific
-                  ? 'Basic mode'
-                  : 'Scientific mode'),
-              ),
               Expanded(
                 flex: 3,
-                child: Container(
-                  alignment: Alignment.bottomRight,
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(expression,
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          color: Colors.white54, fontSize: 22)),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(display,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 64)),
-                      ),
-                    ],
-                  ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Text(expression.isEmpty ? '0' : expression,
+                        style: const TextStyle(fontSize: 26,
+                          color: Colors.white70)),
+                    ),
+                    const SizedBox(height: 12),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(result,
+                        style: const TextStyle(fontSize: 52,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xffc6aaff))),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.copy, size: 20),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: result));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Copied')),
+                        );
+                      },
+                    ),
+                  ],
                 ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() {
+                      degree = !degree;
+                      if (expression.isNotEmpty) preview();
+                    }),
+                    child: Text(degree ? 'DEG' : 'RAD'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => scientific = !scientific),
+                    child: Text(scientific ? 'Basic' : 'Scientific'),
+                  ),
+                ],
               ),
               if (scientific) ...[
-                TextButton(
-                  onPressed: () => setState(
-                    () => radians = !radians),
-                  child: Text(radians ? 'RAD' : 'DEG'),
-                ),
-                SizedBox(
-                  height: 56,
-                  child: Row(children:
-                    ['sin', 'cos', 'tan', '√']
-                      .map(button).toList()),
-                ),
-                SizedBox(
-                  height: 56,
-                  child: Row(children:
-                    ['π', 'x²', 'ln', 'log']
-                      .map(button).toList()),
-                ),
+                keyRow(['sin', 'cos', 'tan', 'π']),
+                keyRow(['√', 'x²', 'ln', 'log']),
+                keyRow(['(', ')', '^', '⌫']),
               ],
-              Expanded(
-                flex: 6,
-                child: Column(
-                  children: rows.map((row) => Expanded(
-                    child: Row(
-                      children: row.map(button).toList(),
-                    ),
-                  )).toList(),
-                ),
-              ),
+              keyRow(['AC', '(', ')', '÷']),
+              keyRow(['7', '8', '9', '×']),
+              keyRow(['4', '5', '6', '−']),
+              keyRow(['1', '2', '3', '+']),
+              keyRow(['0', '.', '=', '⌫']),
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+class MathParser {
+  final String s;
+  final bool degree;
+  int pos = 0;
+
+  MathParser(this.s, this.degree);
+
+  String get peek => pos < s.length ? s[pos] : '';
+
+  bool take(String c) {
+    if (peek == c) {
+      pos++;
+      return true;
+    }
+    return false;
+  }
+
+  double parse() {
+    final n = sum();
+    if (pos != s.length || !n.isFinite) {
+      throw const FormatException();
+    }
+    return n;
+  }
+
+  double sum() {
+    double n = product();
+    while (true) {
+      if (take('+')) {
+        n += product();
+      } else if (take('−') || take('-')) {
+        n -= product();
+      } else {
+        return n;
+      }
+    }
+  }
+
+  double product() {
+    double n = unary();
+    while (true) {
+      if (take('×')) {
+        n *= unary();
+      } else if (take('÷')) {
+        final d = unary();
+        if (d == 0) throw const FormatException();
+        n /= d;
+      } else {
+        return n;
+      }
+    }
+  }
+
+  double unary() {
+    if (take('−') || take('-')) return -unary();
+    if (take('+')) return unary();
+    return power();
+  }
+
+  double power() {
+    final n = atom();
+    if (take('^')) return math.pow(n, unary()).toDouble();
+    return n;
+  }
+
+  double atom() {
+    if (take('π')) return math.pi;
+    if (take('(')) {
+      final n = sum();
+      if (!take(')')) throw const FormatException();
+      return n;
+    }
+
+    for (final f in ['sin', 'cos', 'tan', '√', 'ln', 'log']) {
+      if (s.startsWith(f, pos)) {
+        pos += f.length;
+        if (!take('(')) throw const FormatException();
+        final n = sum();
+        if (!take(')')) throw const FormatException();
+        final angle = degree ? n * math.pi / 180 : n;
+        switch (f) {
+          case 'sin': return math.sin(angle);
+          case 'cos': return math.cos(angle);
+          case 'tan':
+            if (math.cos(angle).abs() < 1e-14) {
+              throw const FormatException();
+            }
+            return math.tan(angle);
+          case '√': return math.sqrt(n);
+          case 'ln': return math.log(n);
+          case 'log': return math.log(n) / math.ln10;
+        }
+      }
+    }
+
+    final start = pos;
+    while (pos < s.length && '0123456789.'.contains(peek)) {
+      pos++;
+    }
+    if (start == pos) throw const FormatException();
+    return double.parse(s.substring(start, pos));
   }
 }
