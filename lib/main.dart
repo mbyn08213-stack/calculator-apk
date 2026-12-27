@@ -29,23 +29,33 @@ class _CalculatorPageState extends State<CalculatorPage> {
 
   String format(double n) {
     if (!n.isFinite) return 'Error';
-    if (n == n.truncateToDouble() && n.abs() < 1e15) {
-      return n.toInt().toString();
-    }
-    return double.parse(n.toStringAsPrecision(12)).toString();
+    return double.parse(n.toStringAsPrecision(12))
+        .toString()
+        .replaceFirst(RegExp(r'\.0$'), '');
   }
 
   void calculate() {
     if (previous == null || operation.isEmpty) return;
-    final b = double.tryParse(display) ?? 0;
+
     final a = previous!;
+    final b = double.tryParse(display) ?? 0;
     double result = 0;
+
     switch (operation) {
-      case '+': result = a + b; break;
-      case '−': result = a - b; break;
-      case '×': result = a * b; break;
-      case '÷': result = b == 0 ? double.nan : a / b; break;
+      case '+':
+        result = a + b;
+        break;
+      case '−':
+        result = a - b;
+        break;
+      case '×':
+        result = a * b;
+        break;
+      case '÷':
+        result = b == 0 ? double.nan : a / b;
+        break;
     }
+
     display = format(result);
     previous = null;
     operation = '';
@@ -59,14 +69,29 @@ class _CalculatorPageState extends State<CalculatorPage> {
         previous = null;
         operation = '';
         fresh = false;
+      } else if (key == '⌫') {
+        if (display == 'Error' || fresh ||
+            display.length <= 1) {
+          display = '0';
+        } else {
+          display = display.substring(0, display.length - 1);
+          if (display == '-') display = '0';
+        }
+        fresh = false;
       } else if (key == '±') {
-        display = format(-(double.tryParse(display) ?? 0));
+        if (display != 'Error') {
+          display = format(-(double.tryParse(display) ?? 0));
+        }
       } else if (key == '%') {
-        display = format((double.tryParse(display) ?? 0) / 100);
+        if (display != 'Error') {
+          display = format((double.tryParse(display) ?? 0) / 100);
+        }
       } else if (key == '=') {
         calculate();
       } else if (['+', '−', '×', '÷'].contains(key)) {
+        if (display == 'Error') return;
         if (previous != null && !fresh) calculate();
+        if (display == 'Error') return;
         previous = double.tryParse(display) ?? 0;
         operation = key;
         fresh = true;
@@ -77,7 +102,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
         }
         if (key == '.') {
           if (!display.contains('.')) display += '.';
-        } else {
+        } else if (display.length < 15) {
           display = display == '0' ? key : display + key;
         }
       }
@@ -85,27 +110,33 @@ class _CalculatorPageState extends State<CalculatorPage> {
   }
 
   Widget button(String key) {
-    final isOperator = ['+', '−', '×', '÷', '='].contains(key);
-    final isControl = ['AC', '±', '%'].contains(key);
-    final color = isOperator
-        ? const Color(0xFFFA9B32)
-        : isControl
-            ? const Color(0xFF66666B)
-            : const Color(0xFF303036);
+    final operator = ['+', '−', '×', '÷', '='].contains(key);
+    final control = ['AC', '±', '%', '⌫'].contains(key);
+
+    final color = operator
+        ? const Color(0xFF7545F5)
+        : control
+            ? const Color(0xFF42375F)
+            : const Color(0xFF262331);
+
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.all(5),
         child: Material(
           color: color,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(24),
           child: InkWell(
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(24),
             onTap: () => tap(key),
             child: Center(
-              child: Text(key, style: const TextStyle(
-                color: Colors.white, fontSize: 28,
-                fontWeight: FontWeight.w500,
-              )),
+              child: Text(
+                key,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
           ),
         ),
@@ -116,22 +147,29 @@ class _CalculatorPageState extends State<CalculatorPage> {
   @override
   Widget build(BuildContext context) {
     final rows = [
-      ['AC', '±', '%', '÷'],
+      ['AC', '⌫', '%', '÷'],
       ['7', '8', '9', '×'],
       ['4', '5', '6', '−'],
       ['1', '2', '3', '+'],
-      ['0', '.', '='],
+      ['±', '0', '.', '='],
     ];
+
     return Scaffold(
-      backgroundColor: const Color(0xFF151519),
+      backgroundColor: const Color(0xFF14111D),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
             children: [
-              const SizedBox(height: 20),
-              const Text('Calculator', style: TextStyle(
-                color: Colors.white54, fontSize: 18)),
+              const SizedBox(height: 16),
+              const Text(
+                'Calculator',
+                style: TextStyle(
+                  color: Color(0xFFBDA8FF),
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
               Expanded(
                 flex: 3,
                 child: Container(
@@ -141,12 +179,24 @@ class _CalculatorPageState extends State<CalculatorPage> {
                     mainAxisAlignment: MainAxisAlignment.end,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('$previous $operation'.replaceAll('null', ''),
-                        style: const TextStyle(color: Colors.white54, fontSize: 22)),
+                      Text(
+                        previous == null
+                            ? ''
+                            : '$previous $operation',
+                        style: const TextStyle(
+                          color: Colors.white54,
+                          fontSize: 22,
+                        ),
+                      ),
                       FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(display, style: const TextStyle(
-                          color: Colors.white, fontSize: 64)),
+                        child: Text(
+                          display,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 64,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -156,7 +206,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
                 flex: 6,
                 child: Column(
                   children: rows.map((row) => Expanded(
-                    child: Row(children: row.map(button).toList()),
+                    child: Row(
+                      children: row.map(button).toList(),
+                    ),
                   )).toList(),
                 ),
               ),
