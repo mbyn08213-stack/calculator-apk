@@ -24,6 +24,10 @@ jobs:
       - name: Generate Android project
         run: flutter create --platforms=android .
 
+      - name: Change app name
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="ماشین‌حساب"/' android/app/src/main/AndroidManifest.xml
+
       - name: Install dependencies
         run: flutter pub get
 
